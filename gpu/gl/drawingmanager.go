@@ -48,6 +48,9 @@ type DrawingManager struct {
 	pendingSubmittedProcs []func(success bool)
 	// dag holds task refs.
 	dag []RenderTask
+	// recordingRefs holds the creation refs of the proxies made for the pending recording alone (see
+	// unrefAfterRecording).
+	recordingRefs []*SurfaceProxy
 	// onFlushCBObjects holds the registered on-flush callback objects (the atlas manager, here).
 	onFlushCBObjects []OnFlushCallbackObject
 	// tokenTracker is the persistent draw/flush token counters the deferred-upload machinery sequences against.
@@ -315,6 +318,33 @@ func (dm *DrawingManager) removeRenderTasks() {
 	clear(dm.lastRenderTasks)
 	// The ops that sampled thread-safe-cache views are gone, so the refs the cache took on their behalf go too.
 	dm.context.ThreadSafeCache().releaseRecordingRefs()
+	for i, proxy := range dm.recordingRefs {
+		proxy.Unref()
+		dm.recordingRefs[i] = nil
+	}
+	dm.recordingRefs = dm.recordingRefs[:0]
+}
+
+// unrefAfterRecording hands proxy's creation ref to the drawing manager, which drops it once the render tasks that could
+// sample the proxy are gone. Upstream the views and texture effects of a draw each hold a ref, so the creator can drop
+// its own right away; here they hold none, and a creation ref nobody drops keeps the texture from ever being purged.
+// After the drop, a uniquely-keyed texture stays in the resource cache, purgeable, for the next recording to find.
+func (dm *DrawingManager) unrefAfterRecording(proxy *SurfaceProxy) {
+	dm.recordingRefs = append(dm.recordingRefs, proxy)
+}
+
+// findOrWrapForRecording is ProxyProvider.FindOrCreateProxyByUniqueKey for a proxy used by the pending recording alone:
+// one the call has to create is unreffed after the recording.
+func (dm *DrawingManager) findOrWrapForRecording(key *gpu.UniqueKey) *SurfaceProxy {
+	proxyProvider := dm.context.ProxyProvider()
+	if proxy := proxyProvider.FindProxyByUniqueKey(key); proxy != nil {
+		return proxy
+	}
+	proxy := proxyProvider.FindOrCreateProxyByUniqueKey(key, UseAllocatorYes)
+	if proxy != nil {
+		dm.unrefAfterRecording(proxy)
+	}
+	return proxy
 }
 
 // sortTasks topologically sorts the ranges between non-reorderable tasks.
