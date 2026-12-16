@@ -403,7 +403,8 @@ func (d *Device) drawStyledShapeSlow(p *path.Path, paint *canvas.Paint) {
 		} else {
 			rec = stroke.NewStrokeRec(stroke.InitStyleHairline)
 		}
-		src = dst
+		// The result is made anew for every draw, so a mask cached under its generation ID would never be found again.
+		src = dst.SetVolatile(true)
 	}
 
 	if paint.MaskFilter != nil {

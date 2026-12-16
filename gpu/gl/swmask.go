@@ -113,10 +113,15 @@ func (h *swMaskHelper) drawStyledShape(shape *StyledShape, matrix *geom.Matrix, 
 	h.drawShape(shape.Shape(), matrix, aa, alpha)
 }
 
-// toTextureView wraps the rendered mask in an uncached lazy-upload texture proxy view.
+// toTextureView wraps the rendered mask in an uncached lazy-upload texture proxy view that lasts until the pending
+// recording is flushed.
 func (h *swMaskHelper) toTextureView(ctx *DirectContext) SurfaceProxyView {
-	return a8DataToTextureView(ctx, h.pixels, int(h.dims.Width), h.dims,
+	view := a8DataToTextureView(ctx, h.pixels, int(h.dims.Width), h.dims,
 		"ClipStack_RenderSwMask")
+	if proxy := view.Proxy(); proxy != nil {
+		ctx.drawingManager.unrefAfterRecording(proxy)
+	}
+	return view
 }
 
 // a8DataToTextureView wraps CPU A8 coverage data in an uncached lazy-upload texture proxy view (shared by the SW clip

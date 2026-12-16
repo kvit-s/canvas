@@ -32,7 +32,7 @@ func FindOrCreatePixelsProxyView(ctx *DirectContext, key *gpu.UniqueKey, dims ge
 	// Registering the key with the context's LUT cache is what eventually unregisters it: nothing else ever invalidates
 	// these keys (see lutproxycache.go).
 	ctx.lutProxyKeys.track(proxyProvider, key)
-	if proxy := proxyProvider.FindOrCreateProxyByUniqueKey(key, UseAllocatorYes); proxy != nil {
+	if proxy := ctx.drawingManager.findOrWrapForRecording(key); proxy != nil {
 		return MakeSurfaceProxyView(proxy, gpu.OriginTopLeft, swizzle)
 	}
 
@@ -52,6 +52,7 @@ func FindOrCreatePixelsProxyView(ctx *DirectContext, key *gpu.UniqueKey, dims ge
 	if proxy == nil {
 		return SurfaceProxyView{}
 	}
+	ctx.drawingManager.unrefAfterRecording(proxy)
 	proxyProvider.AssignUniqueKeyToProxy(key, proxy.AsTextureProxy())
 	return MakeSurfaceProxyView(proxy, gpu.OriginTopLeft, swizzle)
 }

@@ -1572,8 +1572,7 @@ func (cs *ClipStack) getSWMaskFP(ctx *DirectContext, current *clipStackSaveRecor
 			break
 		}
 		if m.appliesToDraw(current, bounds) {
-			if proxy := proxyProvider.FindOrCreateProxyByUniqueKey(&m.key,
-				UseAllocatorYes); proxy != nil {
+			if proxy := ctx.drawingManager.findOrWrapForRecording(&m.key); proxy != nil {
 				swizzle := ctx.GLCaps().ReadSwizzle(proxy.Format(), gpu.ColorTypeAlpha8)
 				maskProxy = MakeSurfaceProxyView(proxy, clipMaskOrigin, swizzle)
 				maskBounds = m.bounds

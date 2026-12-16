@@ -241,8 +241,7 @@ func (r *SoftwarePathRenderer) OnDrawPath(args *DrawPathArgs) bool {
 
 	var view SurfaceProxyView
 	if useCache {
-		if proxy := r.proxyProvider.FindOrCreateProxyByUniqueKey(&maskKey,
-			UseAllocatorYes); proxy != nil {
+		if proxy := args.Context.drawingManager.findOrWrapForRecording(&maskKey); proxy != nil {
 			caps := args.SurfaceDrawContext.Caps()
 			swizzle := caps.ReadSwizzle(proxy.Format(), gpu.ColorTypeAlpha8)
 			view = MakeSurfaceProxyView(proxy, gpu.OriginTopLeft, swizzle)

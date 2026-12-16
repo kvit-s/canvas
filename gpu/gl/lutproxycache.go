@@ -11,11 +11,12 @@
 // perlin-noise painting-data tables, keyed per shader instance, and the baked gradient ramps, keyed per bake. Neither
 // key is content-derived, so an animated shader — a fresh PerlinNoiseShader or a re-baked ramp per frame — produces a
 // fresh key every frame, and a uniquely-keyed proxy is unregistered only when its ref count reaches zero or its key is
-// passed to ProcessInvalidUniqueKey. Nothing else invalidates these keys, so without this cache the provider's map and
-// the textures behind it grow without bound. The cache holds the most recently used keys and invalidates the ones that
-// fall off the end, as the clip stack does for its cached masks. Invalidating a key while an already-recorded draw
-// still samples its proxy is safe: the proxy holds its own reference, and the next request for that LUT re-uploads
-// under a fresh proxy.
+// passed to ProcessInvalidUniqueKey. The drawing manager unrefs these proxies after each flush, but their textures stay
+// in the resource cache under their keys, so without this cache they pile up there until it is over budget, as do the
+// proxies of a long recording in the provider's map. The cache holds the most recently used keys and invalidates the
+// ones that fall off the end, as the clip stack does for its cached masks. Invalidating a key while an already-recorded
+// draw still samples its proxy is safe: the proxy keeps its own reference to the texture until the flush, and the next
+// request for that LUT re-uploads under a fresh proxy.
 
 package gl
 
