@@ -11,6 +11,7 @@ package pdf
 
 import (
 	"bytes"
+	"encoding/binary"
 	"os"
 	"strconv"
 	"strings"
@@ -148,7 +149,7 @@ func TestTextEmitsCIDFontType2(t *testing.T) {
 		}
 	}
 
-	// The FontDescriptor with the embedded full font program.
+	// The FontDescriptor with the embedded font program.
 	desc := dictContaining(data, "/FontFile2")
 	if desc == "" {
 		t.Fatalf("no FontDescriptor with FontFile2\nobjects=%v", dictObjects(data))
@@ -199,11 +200,15 @@ func emitToString(o Object) string {
 	return string(buf.Bytes())
 }
 
-func TestTextEmbedsWholeFontProgram(t *testing.T) {
+// TestNoSubsettingEmbedsWholeFontProgram covers a font whose license bits allow embedding but no subsetting: its program
+// is embedded as it is.
+func TestNoSubsettingEmbedsWholeFontProgram(t *testing.T) {
 	raw, err := os.ReadFile("../font/testdata/Roboto-Regular.ttf")
 	if err != nil {
 		t.Fatalf("read font: %v", err)
 	}
+	const fsTypeOffset, noSubsetting = 8, 0x0100
+	binary.BigEndian.PutUint16(sfntTables(raw)["OS/2"][fsTypeOffset:], noSubsetting)
 	tf, err := font.NewTypefaceFromData(raw, 0)
 	if err != nil {
 		t.Fatalf("parse font: %v", err)
@@ -214,7 +219,7 @@ func TestTextEmbedsWholeFontProgram(t *testing.T) {
 		c.DrawSimpleText([]byte("Hi"), font.TextEncodingUTF8, 10, 50, f, paint)
 	})
 	validatePDF(t, data)
-	// The FontFile2 stream carries the full (unsubsetted) font program, so /Length1 is the whole file's size.
+	// /Length1 is the whole file's size.
 	if !bytes.Contains(data, []byte("/Length1 "+strconv.Itoa(len(raw)))) {
 		t.Errorf("no FontFile2 stream with /Length1 %d", len(raw))
 	}
@@ -248,7 +253,11 @@ func TestCollectionFaceEmbedsExtractedProgram(t *testing.T) {
 	if dictContaining(data, "/FontFile2") == "" {
 		t.Fatalf("no FontDescriptor with FontFile2\nobjects=%v", dictObjects(data))
 	}
-	// /Length1 is the extracted program's size, not the container's.
+	// What is embedded is cut from the extracted program, not from the container.
+	used := newGlyphUse(1, uint16(tf.CountGlyphs()-1))
+	used.set(0)
+	used.set(tf.UnicharToGlyph('!'))
+	program = subsetFontProgram(program, &used)
 	mustContain(t, string(data), "/Length1 "+strconv.Itoa(len(program)))
 	if bytes.Contains(data, []byte("/Length1 "+strconv.Itoa(len(container)))) {
 		t.Errorf("the whole %d-byte collection was embedded as the font program", len(container))

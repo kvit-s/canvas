@@ -9,8 +9,9 @@
 
 // The CIDFontType2 embedding lane: the per-typeface PDF font resource, the document-level canonicalization of advanced
 // metrics and reverse cmaps, the FontType decision, and emitFont (the Type0 + CIDFontType2 + FontFile2 + ToUnicode
-// object graph). As in the cskia reference oracle built without HarfBuzz/ICU, the full font program is embedded (no
-// subsetting) and the ToUnicode CMap is built purely from the cmap reverse mapping.
+// object graph). The font program is embedded with only the glyphs the document draws (fontsubset.go), unlike the cskia
+// reference oracle built without HarfBuzz/ICU, which embeds it whole; as there, the ToUnicode CMap is built purely from
+// the cmap reverse mapping.
 //
 // Only glyf-outline (TrueType) faces embed here; CFF/variable/not-embeddable faces, mask filters, and perspective draw
 // glyphs as paths (drawGlyphRunAsPath in device.go) rather than through Skia's Type3 fallback. Since glyph runs carry
@@ -97,8 +98,8 @@ func (d *Document) getFontMetrics(tf *font.Typeface) *font.AdvancedMetrics {
 			m.CapHeight = int16(geom.RoundToInt(capHeight / 2))
 		}
 	}
-	// Subsetted fonts conventionally get a six-letter tag prefix (e.g. "ABCDEF+Arial"). It is added here for output
-	// parity even though the full font program is embedded.
+	// Subsetted fonts get a six-letter tag prefix (e.g. "ABCDEF+Arial"). As in Skia, every font does, including one whose
+	// program is embedded whole.
 	m.PostScriptName = d.nextFontSubsetTag() + m.PostScriptName
 	d.typefaceMetrics[id] = m
 	return m
@@ -229,6 +230,9 @@ func emitFont(doc *Document, f *pdfFont) {
 	// index above 0, make the /CIDToGIDMap /Identity glyph IDs resolve against face 0. A malformed container leaves the
 	// /FontFile2 entry out, like an unreadable asset.
 	if data, err := tf.FontProgram(); err == nil {
+		if tf.CanSubset() {
+			data = subsetFontProgram(data, &f.glyphUsage)
+		}
 		insertFontProgram(doc, descriptor, data)
 	}
 
